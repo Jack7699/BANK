@@ -1,8 +1,23 @@
 import crypto from 'node:crypto';
+import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 
-const DB_PATH = path.resolve(process.cwd(), 'norden_bank.db');
+function resolveDatabasePath(): string {
+  const localPath = path.resolve(process.cwd(), 'norden_bank.db');
+  if (process.env.VERCEL) {
+    return path.join(os.tmpdir(), 'norden_bank.db');
+  }
+  try {
+    fs.accessSync(process.cwd(), fs.constants.W_OK);
+    return localPath;
+  } catch {
+    return path.join(os.tmpdir(), 'norden_bank.db');
+  }
+}
+
+const DB_PATH = resolveDatabasePath();
 
 export const db = new DatabaseSync(DB_PATH, {
   enableForeignKeyConstraints: true,
@@ -11,6 +26,15 @@ export const db = new DatabaseSync(DB_PATH, {
 
 db.exec('PRAGMA journal_mode = WAL;');
 db.exec('PRAGMA foreign_keys = ON;');
+
+let initialized = false;
+
+export function ensureDatabaseInitialized(): void {
+  if (!initialized) {
+    initDatabase();
+    initialized = true;
+  }
+}
 
 export function initDatabase(): void {
   db.exec(`
